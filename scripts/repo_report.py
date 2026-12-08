@@ -423,7 +423,7 @@ def label_svg(r):
 # ---------------------------------------------------------------------------------------------
 
 def public_machine(description):
-    """Reduces an older report's machine description ("Apple silicon, macOS 27") to what machine() reports now."""
+    """Reduces a detailed machine description (e.g. "Apple M1 Pro, macOS 14.5") to what machine() reports now."""
     m = re.search(r"macOS (\d+)", description or "")
     arch = "Apple silicon" if (description or "").startswith("Apple") else "Intel"
     return f"{arch}, macOS {m.group(1)}" if m else description
