@@ -28,15 +28,23 @@ enum MenuBarIcons {
     ]
 
     /// The icon to show for the given settings. Falls back to the default design if a custom image is missing.
+    /// With the Lagoon appearance the icon is drawn in Lagoon colors (a custom image is left as it is).
     static func image(for settings: CascadeSettings) -> NSImage {
-        image(settings.menuBarIcon, color: settings.menuBarIconColor, theme: settings.appIcon,
-              customColor: settings.menuBarIconCustomColor, customTemplate: settings.customIconIsTemplate)
+        if LagoonTheme.isActive(settings) {
+            return image(settings.menuBarIcon, palette: Palette(accents: LagoonTheme.menuBarAccents),
+                         customTemplate: settings.customIconIsTemplate)
+        }
+        return image(settings.menuBarIcon, color: settings.menuBarIconColor, theme: settings.appIcon,
+                     customColor: settings.menuBarIconCustomColor, customTemplate: settings.customIconIsTemplate)
     }
 
     static func image(_ style: MenuBarIconStyle, color: MenuBarIconColor = .monochrome, theme: AppIconStyle = .ocean,
                       customColor: CascadeCore.RGBColor = CascadeSettings().menuBarIconCustomColor,
                       customTemplate: Bool = true) -> NSImage {
-        let palette = Palette.make(color, theme: theme, custom: customColor)
+        image(style, palette: Palette.make(color, theme: theme, custom: customColor), customTemplate: customTemplate)
+    }
+
+    static func image(_ style: MenuBarIconStyle, palette: Palette?, customTemplate: Bool) -> NSImage {
         switch style {
         case .custom:
             guard let custom = CustomIconStore.load() else { return drawn(.cascade, palette: palette) }
@@ -305,7 +313,16 @@ enum AppIconRenderer {
         let top: NSColor
         let bottom: NSColor
         let titleBars: [NSColor]
+        /// Lagoon: frosted glass windows with a white rim instead of solid white ones.
+        var glass = false
     }
+
+    /// Lagoon Glass: an aqua-to-teal tile with frosted windows and vivid lagoon title bars.
+    private static let lagoonPalette = Palette(
+        top: LagoonTheme.color(Lagoon.light.ground).blended(withFraction: 0.35, of: LagoonTheme.color(Lagoon.light.accent))!,
+        bottom: LagoonTheme.color(Lagoon.light.ink),
+        titleBars: [6, 5, 0].map { LagoonTheme.palette($0, dark: false) },
+        glass: true)
 
     private static func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor {
         NSColor(calibratedRed: r, green: g, blue: b, alpha: 1)
@@ -346,8 +363,16 @@ enum AppIconRenderer {
 
     /// The app icon at any size. Drawn in a 1024-point space: a gradient squircle with three cascaded windows.
     static func image(_ style: AppIconStyle, size: CGFloat = 512) -> NSImage {
-        let colors = palette(style)
-        return NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
+        image(palette: palette(style), size: size)
+    }
+
+    /// The app icon for these settings: the Lagoon icon when that appearance is on, else the chosen theme.
+    static func image(for settings: CascadeSettings, size: CGFloat = 512) -> NSImage {
+        LagoonTheme.isActive(settings) ? image(palette: lagoonPalette, size: size) : image(settings.appIcon, size: size)
+    }
+
+    private static func image(palette colors: Palette, size: CGFloat) -> NSImage {
+        NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
             let scale = size / 1024
             let transform = NSAffineTransform()
             transform.scale(by: scale)
@@ -364,10 +389,11 @@ enum AppIconRenderer {
                 NSGraphicsContext.saveGraphicsState()
                 let shadow = NSShadow()
                 shadow.shadowBlurRadius = 30 * scale
-                shadow.shadowColor = .black.withAlphaComponent(0.35)
+                shadow.shadowColor = .black.withAlphaComponent(colors.glass ? 0.2 : 0.35)
                 shadow.shadowOffset = NSSize(width: 0, height: -10 * scale)
                 shadow.set()
-                NSColor.white.setFill()
+                // Glass: frosted (white over the tile color) rather than see-through, so the shadow stays outside.
+                (colors.glass ? colors.top.blended(withFraction: 0.75, of: .white) ?? .white : .white).setFill()
                 window.fill()
                 NSGraphicsContext.restoreGraphicsState()
 
@@ -376,6 +402,12 @@ enum AppIconRenderer {
                 colors.titleBars[i].setFill()
                 NSBezierPath(rect: NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: 70)).fill()
                 NSGraphicsContext.restoreGraphicsState()
+                if colors.glass {
+                    // The bright rim of a glass panel.
+                    NSColor.white.withAlphaComponent(0.9).setStroke()
+                    window.lineWidth = 6
+                    window.stroke()
+                }
 
                 for (j, color) in [NSColor.systemRed, .systemYellow, .systemGreen].enumerated() {
                     color.setFill()

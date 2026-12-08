@@ -11,6 +11,8 @@ struct SettingsView: View {
 
     private var s: Binding<CascadeSettings> { $store.settings }
     private var settings: CascadeSettings { store.settings }
+    /// Lagoon Glass appearance in effect (only possible on macOS 26 and later).
+    private var lagoon: Bool { LagoonTheme.isActive(settings) }
 
     /// Groups available on the main display with the current grid.
     private var groupCount: Int {
@@ -22,9 +24,26 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                LayoutPreview(settings: settings)
+                LayoutPreview(settings: settings, lagoon: lagoon)
                     .frame(height: 190)
                     .frame(maxWidth: .infinity)
+                    .padding(lagoon ? 8 : 0)
+                    .lagoonGlass(lagoon)
+            }
+
+            if LagoonTheme.isSupported {
+                Section {
+                    Picker("Design", selection: s.appearance) {
+                        Text("Classic").tag(CascadeCore.Appearance.classic)
+                        Text("Lagoon").tag(CascadeCore.Appearance.lagoon)
+                    }
+                    .pickerStyle(.segmented)
+                } footer: {
+                    Text(lagoon
+                         ? "Lagoon Glass styles this window, the snap overlay, window borders, and the menu bar and app icons. Switch back to Classic to choose their colors yourself."
+                         : "Lagoon restyles Cascade in the Lagoon Glass design: aqua glass, a teal accent and vivid colors.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
 
             Section("Window Size") {
@@ -115,7 +134,7 @@ struct SettingsView: View {
 
             Section {
                 Toggle("Outline each app's windows in its own color", isOn: s.bordersEnabled)
-                if settings.bordersEnabled {
+                if settings.bordersEnabled && !lagoon {
                     Picker("Style", selection: s.borderStyle) {
                         Text("Icon colors").tag(BorderStyle.natural)
                         Text("Vibrant").tag(BorderStyle.vibrant)
@@ -127,6 +146,8 @@ struct SettingsView: View {
                         ColorPicker("Border color", selection: colorBinding($store.settings.borderCustomColor),
                                     supportsOpacity: false)
                     }
+                }
+                if settings.bordersEnabled {
                     PointSlider(title: "Thickness", value: s.borderWidth, range: CascadeSettings.borderWidthRange)
                     if let borders { BorderSwatches(borders: borders) }
                 }
@@ -139,16 +160,18 @@ struct SettingsView: View {
             Section {
                 MenuBarIconPicker(selection: s.menuBarIcon, customTemplate: s.customIconIsTemplate,
                                   color: settings.menuBarIconColor, theme: settings.appIcon,
-                                  customColor: settings.menuBarIconCustomColor)
-                if settings.menuBarIcon != .custom {
+                                  customColor: settings.menuBarIconCustomColor, lagoon: lagoon)
+                if settings.menuBarIcon != .custom && !lagoon {
                     IconColorPicker(selection: s.menuBarIconColor, style: settings.menuBarIcon,
                                     theme: settings.appIcon, customColor: s.menuBarIconCustomColor)
                 }
-                AppIconPicker(selection: s.appIcon)
+                if !lagoon { AppIconPicker(selection: s.appIcon) }
             } header: {
                 Text("Appearance")
             } footer: {
-                Text("The app icon theme shows in About, Settings and alerts. Finder keeps the original icon.")
+                Text(lagoon
+                     ? "Lagoon sets the icon colors and the app icon. Finder keeps the original icon."
+                     : "The app icon theme shows in About, Settings and alerts. Finder keeps the original icon.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -167,11 +190,15 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .tint(lagoon ? Color.lagoonAccent : nil)
+        .scrollContentBackground(lagoon ? .hidden : .automatic)
+        .background(lagoon ? Color.lagoonGround : Color.clear)
         .frame(width: 520)
         .frame(minHeight: 560)
     }
 
     private var borderFooter: String {
+        if lagoon { return "Lagoon colors, matched to each app's icon. Apps in use always get different colors." }
         switch settings.borderStyle {
         case .natural: return "Each app's color is taken from its icon. Apps in use always get clearly different colors."
         case .vibrant: return "Icon colors at full strength with a soft glow, for maximum visibility."
@@ -254,6 +281,8 @@ private struct MenuBarIconPicker: View {
     var color: MenuBarIconColor = .monochrome
     var theme: AppIconStyle = .ocean
     var customColor = CascadeSettings().menuBarIconCustomColor
+    /// Preview the shapes in Lagoon colors.
+    var lagoon = false
     /// Bumped when a new custom image is chosen so tiles redraw.
     @State private var customRevision = 0
 
@@ -311,8 +340,11 @@ private struct MenuBarIconPicker: View {
         if style == .custom && CustomIconStore.load() == nil {
             Image(systemName: "plus").foregroundStyle(.secondary)
         } else {
-            let image = MenuBarIcons.image(style, color: color, theme: theme, customColor: customColor,
-                                           customTemplate: customTemplate)
+            let image = lagoon && style != .custom
+                ? MenuBarIcons.image(style, palette: MenuBarIcons.Palette(accents: LagoonTheme.menuBarAccents),
+                                     customTemplate: customTemplate)
+                : MenuBarIcons.image(style, color: color, theme: theme, customColor: customColor,
+                                     customTemplate: customTemplate)
             Image(nsImage: image)
                 .renderingMode(image.isTemplate ? .template : .original)
                 .foregroundStyle(.primary)
@@ -485,6 +517,7 @@ private struct AppGroupRules: View {
 /// Miniature of the main display showing groups and sample cascades with the current settings.
 private struct LayoutPreview: View {
     let settings: CascadeSettings
+    var lagoon = false
 
     private static let apps = [("Safari", 3), ("Xcode", 2), ("Mail", 2), ("Notes", 1), ("Terminal", 2), ("Music", 1)]
     private static let samples: [PlanWindow] = {
@@ -500,6 +533,7 @@ private struct LayoutPreview: View {
     }()
 
     private static let palette: [Color] = [.blue, .orange, .green, .purple, .pink, .teal]
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Canvas { context, size in
@@ -512,22 +546,34 @@ private struct LayoutPreview: View {
                        width: r.width * scale, height: r.height * scale)
             }
 
-            context.fill(Path(roundedRect: map(area), cornerRadius: 6), with: .color(.secondary.opacity(0.12)))
+            let dark = colorScheme == .dark
+            let mode = Lagoon.mode(dark: dark)
+            context.fill(Path(roundedRect: map(area), cornerRadius: lagoon ? 10 : 6),
+                         with: .color(lagoon ? Color(nsColor: LagoonTheme.color(mode.ground)) : .secondary.opacity(0.12)))
             let plan = Planner.plan(windows: Self.samples, area: area, settings: settings)
             for target in plan.dropTargets {
-                context.stroke(Path(roundedRect: map(target.region), cornerRadius: 4),
-                               with: .color(.secondary.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                context.stroke(Path(roundedRect: map(target.region), cornerRadius: lagoon ? 6 : 4),
+                               with: .color(lagoon ? Color(nsColor: LagoonTheme.color(mode.ink)).opacity(0.6) : .secondary.opacity(0.5)),
+                               style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
             for group in plan.groups {
                 for (index, frame) in zip(group.windows, group.frames) {
                     let r = map(frame)
-                    let colorIndex = (Self.apps.firstIndex { $0.0 == Self.samples[index].appKey } ?? 0) % Self.palette.count
-                    let color = Self.palette[colorIndex]
-                    let shape = Path(roundedRect: r, cornerRadius: 3)
-                    context.fill(shape, with: .color(Color(nsColor: .windowBackgroundColor)))
+                    let appIndex = Self.apps.firstIndex { $0.0 == Self.samples[index].appKey } ?? 0
+                    let color = lagoon ? Color(nsColor: LagoonTheme.palette(appIndex, dark: dark))
+                                       : Self.palette[appIndex % Self.palette.count]
+                    let shape = Path(roundedRect: r, cornerRadius: lagoon ? 4 : 3)
+                    if lagoon {
+                        // Frosted glass windows with a bright rim.
+                        context.fill(shape, with: .color(dark ? Color(white: 0.16) : Color(white: 0.97)))
+                        context.fill(shape, with: .color(Color.white.opacity(mode.glassOpacity)))
+                    } else {
+                        context.fill(shape, with: .color(Color(nsColor: .windowBackgroundColor)))
+                    }
                     context.fill(Path(CGRect(x: r.minX, y: r.minY, width: r.width, height: min(r.height, 6))),
                                  with: .color(color.opacity(0.85)))
-                    context.stroke(shape, with: .color(.primary.opacity(0.35)), lineWidth: 0.75)
+                    context.stroke(shape, with: .color(lagoon ? Color.white.opacity(mode.edgeOpacity) : .primary.opacity(0.35)),
+                                   lineWidth: 0.75)
                 }
             }
         }

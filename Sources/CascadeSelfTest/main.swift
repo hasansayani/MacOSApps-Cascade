@@ -283,5 +283,38 @@ test("border settings round trip and clamp") {
     check(b.sanitized().borderWidth == 8, "width clamped")
 }
 
+test("appearance defaults to classic and round trips") {
+    var a = CascadeSettings()
+    check(a.appearance == .classic, "classic by default")
+    a.appearance = .lagoon
+    check(try! JSONDecoder().decode(CascadeSettings.self, from: try! JSONEncoder().encode(a)) == a, "round trip")
+    let older = try! JSONDecoder().decode(CascadeSettings.self, from: Data(#"{"appIcon": "forest"}"#.utf8))
+    check(older.appearance == .classic && older.appIcon == .forest, "settings from older versions stay classic")
+    let unknown = try! JSONDecoder().decode(CascadeSettings.self, from: Data(#"{"appearance": "aurora"}"#.utf8))
+    check(unknown.appearance == .classic, "unknown appearance falls back to classic")
+}
+
+test("Lagoon tokens match the design language") {
+    check(Lagoon.light.palette.count == 8 && Lagoon.dark.palette.count == 8, "eight palette colors per mode")
+    check(Lagoon.light.accent == RGBColor(red: 15.0 / 255, green: 191.0 / 255, blue: 159.0 / 255), "light accent #0FBF9F")
+    check(Lagoon.dark.ground == RGBColor(red: 4.0 / 255, green: 25.0 / 255, blue: 26.0 / 255), "dark ground #04191A")
+    check(Lagoon.cornerRadius == 16, "16 pt corners")
+    check(abs(Lagoon.hue(Lagoon.light.palette[6]) - 0.567) < 0.002, "hue of #1E9BF0")
+    check(Lagoon.hue(RGBColor(red: 0.5, green: 0.5, blue: 0.5)) == 0, "gray has hue 0")
+}
+
+test("Lagoon border colors follow icons and stay distinct") {
+    let one = Lagoon.assignColors(apps: [(key: "blue", candidates: [0.58]), (key: "green", candidates: [0.30])])
+    check(one["blue"] == 6 && one["green"] == 2, "nearest palette color to the icon: \(one)")
+    let twins = Lagoon.assignColors(apps: [(key: "a", candidates: [0.58]), (key: "b", candidates: [0.58])])
+    check(twins["a"] == 6 && twins["b"] == 1, "second app with the same hue gets the next nearest: \(twins)")
+    let kept = Lagoon.assignColors(apps: [(key: "a", candidates: [0.58]), (key: "b", candidates: [0.58])],
+                                   previous: ["b": 6])
+    check(kept["b"] == 6 && kept["a"] == 1, "apps keep their previous color: \(kept)")
+    let many = Lagoon.assignColors(apps: (0..<11).map { (key: "app\($0)", candidates: []) })
+    check(many.count == 11 && many.values.allSatisfy { (0..<8).contains($0) }, "more apps than colors: all valid")
+    check(Set(many.values).count == 8, "the first eight apps use all eight colors")
+}
+
 print("\n\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

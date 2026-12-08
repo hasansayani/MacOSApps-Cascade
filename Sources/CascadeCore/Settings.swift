@@ -55,6 +55,14 @@ public enum MenuBarIconColor: String, Codable, CaseIterable, Sendable {
     case monochrome
 }
 
+/// The app's overall look. `lagoon` restyles Settings, the snap overlay, window borders, the menu bar
+/// icon and the app icon in the Lagoon Glass design language. It needs macOS 26 (Liquid Glass); on
+/// older systems the option is hidden and the app stays classic.
+public enum Appearance: String, Codable, CaseIterable, Sendable {
+    case classic
+    case lagoon
+}
+
 /// Color theme of the app icon shown in About, Settings and alerts.
 public enum AppIconStyle: String, Codable, CaseIterable, Sendable {
     case ocean, graphite, sunset, forest, grape
@@ -142,6 +150,7 @@ public struct CascadeSettings: Codable, Equatable, Sendable {
     /// Tint a custom menu bar image to match the menu bar (best for single-color artwork).
     public var customIconIsTemplate: Bool = true
     public var appIcon: AppIconStyle = .ocean
+    public var appearance: Appearance = .classic
 
     // Shortcuts
     public var cascadeVisibleShortcut: Shortcut? = .defaultCascadeVisible
@@ -204,6 +213,7 @@ public struct CascadeSettings: Codable, Equatable, Sendable {
         menuBarIconCustomColor = (try? c.decode(RGBColor.self, forKey: .menuBarIconCustomColor)) ?? d.menuBarIconCustomColor
         customIconIsTemplate = (try? c.decode(Bool.self, forKey: .customIconIsTemplate)) ?? d.customIconIsTemplate
         appIcon = (try? c.decode(AppIconStyle.self, forKey: .appIcon)) ?? d.appIcon
+        appearance = (try? c.decode(Appearance.self, forKey: .appearance)) ?? d.appearance
         cascadeVisibleShortcut = c.contains(.cascadeVisibleShortcut)
             ? try? c.decodeIfPresent(Shortcut.self, forKey: .cascadeVisibleShortcut) : d.cascadeVisibleShortcut
         cascadeAllShortcut = c.contains(.cascadeAllShortcut)
@@ -237,6 +247,7 @@ public struct CascadeSettings: Codable, Equatable, Sendable {
         try c.encode(menuBarIconCustomColor, forKey: .menuBarIconCustomColor)
         try c.encode(customIconIsTemplate, forKey: .customIconIsTemplate)
         try c.encode(appIcon, forKey: .appIcon)
+        try c.encode(appearance, forKey: .appearance)
         try c.encode(cascadeVisibleShortcut, forKey: .cascadeVisibleShortcut)
         try c.encode(cascadeAllShortcut, forKey: .cascadeAllShortcut)
     }
@@ -244,7 +255,7 @@ public struct CascadeSettings: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case sizeMode, widthPercent, heightPercent, revealTop, revealLeft, columns, rows, groupGap,
              groupingMode, collapseEmptyGroups, appGroups, displayMode, dragToSnap, snapModifier,
-             snapHotkeys, bordersEnabled, borderStyle, borderWidth, borderCustomColor, menuBarIcon, menuBarIconColor, menuBarIconCustomColor, customIconIsTemplate, appIcon, cascadeVisibleShortcut, cascadeAllShortcut
+             snapHotkeys, bordersEnabled, borderStyle, borderWidth, borderCustomColor, menuBarIcon, menuBarIconColor, menuBarIconCustomColor, customIconIsTemplate, appIcon, appearance, cascadeVisibleShortcut, cascadeAllShortcut
     }
 }
 

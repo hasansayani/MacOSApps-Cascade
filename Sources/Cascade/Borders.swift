@@ -88,15 +88,21 @@ final class BorderController {
 
     private var iconColors: [String: IconColors] = [:]
     private var hues: [String: Double] = [:]
+    /// Lagoon appearance: app key → index into the Lagoon palette.
+    private var lagoonColors: [String: Int] = [:]
     /// Last computed app colors, for the Settings swatches.
     private(set) var currentColors: [(name: String, color: NSColor)] = []
     static let colorsDidChange = Notification.Name("CascadeBorderColorsChanged")
 
     func apply(_ settings: CascadeSettings) {
         let styleChanged = settings.borderStyle != self.settings.borderStyle
+            || LagoonTheme.isActive(settings) != LagoonTheme.isActive(self.settings)
         self.settings = settings
         if settings.bordersEnabled && Permissions.isTrusted { start() } else { stop() }
-        if styleChanged { hues.removeAll() }
+        if styleChanged {
+            hues.removeAll()
+            lagoonColors.removeAll()
+        }
         refreshSoon()
     }
 
@@ -299,7 +305,8 @@ final class BorderController {
             guard let overlay = overlays[display.id] else { continue }
             let items = backToFront.filter { $0.frame.intersects(display.frame.insetBy(dx: -20, dy: -20)) }
                 .map { BorderOverlay.Item(frame: $0.frame, color: $0.isTarget ? colors[$0.pid] : nil) }
-            overlay.update(items: items, style: settings.borderStyle, width: CGFloat(settings.borderWidth))
+            overlay.update(items: items, style: settings.borderStyle, width: CGFloat(settings.borderWidth),
+                           lagoon: LagoonTheme.isActive(settings))
         }
     }
 
@@ -310,7 +317,18 @@ final class BorderController {
         for w in windows where w.isTarget && !order.contains(w.pid) { order.append(w.pid) }
 
         var result: [pid_t: NSColor] = [:]
-        if settings.borderStyle == .custom {
+        if LagoonTheme.isActive(settings) {
+            // Lagoon: the palette color nearest each app's icon, distinct between apps.
+            func key(_ pid: pid_t) -> String { regular[pid]?.key ?? "pid:\(pid)" }
+            let candidates = order.map { pid -> (key: String, candidates: [Double]) in
+                let k = key(pid)
+                if iconColors[k] == nil { iconColors[k] = IconColors.sample(regular[pid]?.app.icon ?? NSImage()) }
+                return (k, iconColors[k]!.hues)
+            }
+            lagoonColors = Lagoon.assignColors(apps: candidates, previous: lagoonColors)
+            let dark = LagoonTheme.systemIsDark
+            for pid in order { result[pid] = LagoonTheme.palette(lagoonColors[key(pid)] ?? 0, dark: dark) }
+        } else if settings.borderStyle == .custom {
             let c = settings.borderCustomColor
             let color = NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: 1)
             order.forEach { result[$0] = color }
@@ -447,8 +465,8 @@ final class BorderOverlay {
         window.orderFrontRegardless()
     }
 
-    func update(items: [Item], style: BorderStyle, width: CGFloat) {
-        view.update(items: items, style: style, width: width)
+    func update(items: [Item], style: BorderStyle, width: CGFloat, lagoon: Bool = false) {
+        view.update(items: items, style: style, width: width, lagoon: lagoon)
     }
 
     func close() {
@@ -461,6 +479,7 @@ private final class BorderView: NSView {
     private var items: [BorderOverlay.Item] = []
     private var style = BorderStyle.natural
     private var width: CGFloat = 3
+    private var lagoon = false
 
     /// Window corner radius: macOS 26 (Tahoe) and later round window corners more.
     private static let cornerRadius: CGFloat =
@@ -482,17 +501,18 @@ private final class BorderView: NSView {
     }
     #endif
 
-    func update(items: [BorderOverlay.Item], style: BorderStyle, width: CGFloat) {
-        guard items != self.items || style != self.style || width != self.width else { return }
+    func update(items: [BorderOverlay.Item], style: BorderStyle, width: CGFloat, lagoon: Bool = false) {
+        guard items != self.items || style != self.style || width != self.width || lagoon != self.lagoon else { return }
         defer {
             self.items = items
             self.style = style
             self.width = width
+            self.lagoon = lagoon
         }
         // A style change, or windows changing stacking order, can affect everything.
         let added = items.filter { !self.items.contains($0) }
         let removed = self.items.filter { !items.contains($0) }
-        guard style == self.style, width == self.width, !(added.isEmpty && removed.isEmpty) else {
+        guard style == self.style, width == self.width, lagoon == self.lagoon, !(added.isEmpty && removed.isEmpty) else {
             needsDisplay = true
             return
         }
@@ -526,6 +546,23 @@ private final class BorderView: NSView {
             return CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil)
         }
         ctx.saveGState()
+        defer { ctx.restoreGState() }
+        if lagoon {
+            // Lagoon glass edge: a soft colored glow, the color itself, and a thin white highlight
+            // along the inside like the rim of a glass panel.
+            ctx.saveGState()
+            ctx.setShadow(offset: .zero, blur: width * 2, color: color.withAlphaComponent(0.5).cgColor)
+            ctx.addPath(outline(width))
+            ctx.setStrokeColor(color.withAlphaComponent(0.9).cgColor)
+            ctx.setLineWidth(width)
+            ctx.strokePath()
+            ctx.restoreGState()
+            ctx.addPath(outline(1))
+            ctx.setStrokeColor(LagoonTheme.glassEdge.cgColor)
+            ctx.setLineWidth(1)
+            ctx.strokePath()
+            return
+        }
         switch style {
         case .highContrast:
             // Dark band outside, bright color inside: readable on light and dark backgrounds alike.
@@ -549,6 +586,5 @@ private final class BorderView: NSView {
             ctx.setLineWidth(width)
             ctx.strokePath()
         }
-        ctx.restoreGState()
     }
 }

@@ -102,20 +102,38 @@ final class DragSnapper {
             ?? Planner.plan(windows: [], area: display.visibleFrame, settings: settings()).dropTargets
         let target = targets.first { $0.region.contains(mouse) }
         hovered = target.map { (display, $0) }
-        overlay.show(on: display, targets: targets, highlighted: target?.index)
+        overlay.show(on: display, targets: targets, highlighted: target?.index,
+                     lagoon: LagoonTheme.isActive(settings()))
     }
 }
 
 /// A click-through window that outlines cascade groups and highlights the drop target.
+/// With the Lagoon appearance the groups are Liquid Glass panels instead.
 final class SnapOverlay {
     private var window: NSWindow?
     private let view = OverlayView()
+    /// `LagoonTargetsView`, created the first time Lagoon is used (typed loosely: it needs macOS 26).
+    private var lagoonView: NSView?
 
-    func show(on display: Display, targets: [DropTarget], highlighted: Int?) {
+    func show(on display: Display, targets: [DropTarget], highlighted: Int?, lagoon: Bool = false) {
         let window = self.window ?? makeWindow()
         let frame = Display.cocoaRect(display.frame)
         if window.frame != frame { window.setFrame(frame, display: false) }
-        view.update(origin: display.frame.origin, targets: targets, highlighted: highlighted)
+        let origin = display.frame.origin
+        var showedLagoon = false
+        #if compiler(>=6.2)
+        if lagoon, #available(macOS 26, *) {
+            let glass = lagoonView as? LagoonTargetsView ?? LagoonTargetsView()
+            lagoonView = glass
+            if window.contentView !== glass { window.contentView = glass }
+            glass.update(origin: origin, targets: targets, highlighted: highlighted)
+            showedLagoon = true
+        }
+        #endif
+        if !showedLagoon {
+            if window.contentView !== view { window.contentView = view }
+            view.update(origin: origin, targets: targets, highlighted: highlighted)
+        }
         if !window.isVisible { window.orderFrontRegardless() }
     }
 

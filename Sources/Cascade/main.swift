@@ -80,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.image = MenuBarIcons.image(for: settings)
         // Shown in About, Settings and alerts. (Finder keeps the bundled icon: changing it would
         // modify the signed app bundle.)
-        NSApp.applicationIconImage = AppIconRenderer.image(settings.appIcon)
+        NSApp.applicationIconImage = AppIconRenderer.image(for: settings)
     }
 
     private func registerHotKeys() {
