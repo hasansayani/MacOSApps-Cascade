@@ -6,12 +6,15 @@
   docs/code-graph.svg  file-level dependency graph (Graphviz)
   docs/cascade-flow.svg  how a cascade runs, from docs/cascade-flow.dot (Graphviz)
 
-Usage: scripts/repo_report.py [--skip-build]
+Usage: scripts/repo_report.py [--skip-build | --code-only]
 Run from anywhere; expects build/Cascade.app (built by build.sh unless --skip-build).
+--code-only needs no build or Mac: it updates the version, code counts and code graph and keeps the
+last measurements, which the label then dates separately.
 """
 import datetime
 import json
 import os
+import plistlib
 import re
 import subprocess
 import sys
@@ -145,8 +148,9 @@ def runtime_stats(previous):
 
 
 def machine():
-    chip = sh("sysctl", "-n", "machdep.cpu.brand_string", check=False)
-    return f"{chip}, macOS {sh('sw_vers', '-productVersion')}"
+    """Architecture and major macOS version only; the exact Mac model and build aren't published."""
+    arch = "Apple silicon" if sh("sysctl", "-n", "hw.optional.arm64", check=False) == "1" else "Intel"
+    return f"{arch}, macOS {sh('sw_vers', '-productVersion').split('.')[0]}"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -399,7 +403,12 @@ def label_svg(r):
     para("* Window borders re-check window positions every 1.5 s (well under a millisecond) and follow "
          "drags at 60 Hz. A 2-second permission check runs only until Accessibility is granted.", size=9.5)
     y += 2
-    para(f"Measured {r['date']} on {r['machine']}.", size=9.5)
+    measured = r.get("measured")
+    if measured:
+        para(f"Code counts updated {r['date']} for {r['version']}. Tests, coverage, size, security and "
+             f"performance measured {measured['date']} for {measured['version']} on {r['machine']}.", size=9.5)
+    else:
+        para(f"Measured {r['date']} on {r['machine']}.", size=9.5)
     y += PAD
 
     H = y
@@ -413,7 +422,34 @@ def label_svg(r):
 
 # ---------------------------------------------------------------------------------------------
 
+def public_machine(description):
+    """Reduces an older report's machine description ("Apple silicon, macOS 27") to what machine() reports now."""
+    m = re.search(r"macOS (\d+)", description or "")
+    arch = "Apple silicon" if (description or "").startswith("Apple") else "Intel"
+    return f"{arch}, macOS {m.group(1)}" if m else description
+
+
+def refresh_code_only():
+    """Updates the version, code counts and diagrams without building, e.g. on a machine without Xcode.
+    Measured numbers (tests, size, performance) are kept and the label says when they were measured."""
+    path = DOCS / "app-facts.json"
+    report = json.loads(path.read_text())
+    with open(ROOT / "Resources" / "Info.plist", "rb") as f:
+        version = plistlib.load(f)["CFBundleShortVersionString"]
+    report.setdefault("measured", {"version": report["version"], "date": report["date"]})
+    report.update(version=version, date=datetime.date.today().isoformat(),
+                  machine=public_machine(report.get("machine")), code=code_stats())
+    path.write_text(json.dumps(report, indent=2) + "\n")
+    (DOCS / "app-facts.svg").write_text(label_svg(report))
+    graph = code_graph_dot()
+    (DOCS / "code-graph.dot").write_text(graph)
+    render_dot(graph, DOCS / "code-graph.svg")
+    print(f"✓ code counts and code graph updated for {version}; measurements kept from {report['measured']['version']}")
+
+
 def main():
+    if "--code-only" in sys.argv:
+        return refresh_code_only()
     if "--skip-build" not in sys.argv:
         print("→ Building")
         sh("./build.sh")

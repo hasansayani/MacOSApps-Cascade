@@ -341,8 +341,7 @@ private struct MenuBarIconPicker: View {
             Image(systemName: "plus").foregroundStyle(.secondary)
         } else {
             let image = lagoon && style != .custom
-                ? MenuBarIcons.image(style, palette: MenuBarIcons.Palette(accents: LagoonTheme.menuBarAccents),
-                                     customTemplate: customTemplate)
+                ? MenuBarIcons.lagoonImage(style, customTemplate: customTemplate)
                 : MenuBarIcons.image(style, color: color, theme: theme, customColor: customColor,
                                      customTemplate: customTemplate)
             Image(nsImage: image)

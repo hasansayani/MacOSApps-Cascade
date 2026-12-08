@@ -1,6 +1,8 @@
 # Development
 
-Requires macOS 13+ and the Xcode command line tools. Graphviz (`brew install graphviz`) is only
+Requires macOS 13+ and the Xcode command line tools. To include the Lagoon appearance, build with
+Xcode 26 or later (Swift 6.2, macOS 26 SDK); older toolchains still build the app, just without
+Lagoon. Graphviz (`brew install graphviz`) is only
 needed to regenerate the diagrams; the GitHub CLI (`brew install gh`) only to publish releases.
 
 ## Build and install
@@ -34,6 +36,7 @@ checked without moving real windows. The app layer (Accessibility, menus, Settin
 ```bash
 scripts/repo_report.py                # rebuild, then measure and regenerate everything
 scripts/repo_report.py --skip-build   # reuse build/Cascade.app
+scripts/repo_report.py --code-only    # no build: version, code counts and code graph only
 ```
 
 Writes `docs/app-facts.svg` (the label), `docs/app-facts.json` (its raw numbers),
@@ -51,10 +54,13 @@ Writes `docs/app-facts.svg` (the label), `docs/app-facts.json` (its raw numbers)
 ## Releasing
 
 ```bash
-./release.sh 2.1.0 [notes.md]
+./release.sh 3.0.0 [notes.md]
 ```
 
 Bumps the version, builds, regenerates the label and diagrams, commits, tags, pushes, and publishes
 a GitHub Release with the zip and its SHA-256 checksum. It stops if you have uncommitted changes or
 the tag already exists. Without a notes file, GitHub writes the release notes. Test the build with
 `./install.sh` first.
+
+Record user-facing changes in [CHANGELOG.md](../CHANGELOG.md) before releasing, and pass that
+version's section as the notes file.

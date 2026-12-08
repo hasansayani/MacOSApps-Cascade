@@ -31,8 +31,7 @@ enum MenuBarIcons {
     /// With the Lagoon appearance the icon is drawn in Lagoon colors (a custom image is left as it is).
     static func image(for settings: CascadeSettings) -> NSImage {
         if LagoonTheme.isActive(settings) {
-            return image(settings.menuBarIcon, palette: Palette(accents: LagoonTheme.menuBarAccents),
-                         customTemplate: settings.customIconIsTemplate)
+            return lagoonImage(settings.menuBarIcon, customTemplate: settings.customIconIsTemplate)
         }
         return image(settings.menuBarIcon, color: settings.menuBarIconColor, theme: settings.appIcon,
                      customColor: settings.menuBarIconCustomColor, customTemplate: settings.customIconIsTemplate)
@@ -41,7 +40,34 @@ enum MenuBarIcons {
     static func image(_ style: MenuBarIconStyle, color: MenuBarIconColor = .monochrome, theme: AppIconStyle = .ocean,
                       customColor: CascadeCore.RGBColor = CascadeSettings().menuBarIconCustomColor,
                       customTemplate: Bool = true) -> NSImage {
-        image(style, palette: Palette.make(color, theme: theme, custom: customColor), customTemplate: customTemplate)
+        // Only the inputs this color mode uses go in the key, so e.g. a custom color being dragged
+        // doesn't fill the cache with Multicolor icons.
+        var key = "\(style.rawValue)|\(color.rawValue)"
+        if color == .appTheme { key += "|\(theme.rawValue)" }
+        if color == .custom { key += "|\(customColor.red),\(customColor.green),\(customColor.blue)" }
+        return cached(key, style: style) {
+            image(style, palette: Palette.make(color, theme: theme, custom: customColor), customTemplate: customTemplate)
+        }
+    }
+
+    /// The icon in Lagoon colors.
+    static func lagoonImage(_ style: MenuBarIconStyle, customTemplate: Bool = true) -> NSImage {
+        cached("\(style.rawValue)|lagoon", style: style) {
+            image(style, palette: Palette(accents: LagoonTheme.menuBarAccents), customTemplate: customTemplate)
+        }
+    }
+
+    /// Drawn icons are reused: Settings redraws a dozen icon tiles whenever any setting changes.
+    /// A custom image is never cached, since the user can replace the file.
+    private static var cache: [String: NSImage] = [:]
+
+    private static func cached(_ key: String, style: MenuBarIconStyle, _ make: () -> NSImage) -> NSImage {
+        guard style != .custom else { return make() }
+        if let image = cache[key] { return image }
+        if cache.count > 200 { cache.removeAll() }   // a custom color being dragged makes new keys
+        let image = make()
+        cache[key] = image
+        return image
     }
 
     static func image(_ style: MenuBarIconStyle, palette: Palette?, customTemplate: Bool) -> NSImage {
@@ -237,13 +263,23 @@ enum CustomIconStore {
 
     static let allowedTypes: [UTType] = [.png, .jpeg, .tiff, .heic, .pdf, .svg, .icns, .gif, .bmp]
 
-    /// Loads the stored icon sized for the menu bar (18 pt tall, up to 24 pt wide).
+    /// Loads the stored icon sized for the menu bar (18 pt tall, up to 24 pt wide). The file is read
+    /// once and kept until it is replaced; each call returns a copy, since callers set `isTemplate`.
     static func load() -> NSImage? {
-        guard let image = NSImage(contentsOf: url), image.size.width > 0, image.size.height > 0 else { return nil }
-        let scale = min(18 / image.size.height, 24 / image.size.width)
-        image.size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
-        return image
+        if !loaded {
+            loaded = true
+            stored = NSImage(contentsOf: url).flatMap { image -> NSImage? in
+                guard image.size.width > 0, image.size.height > 0 else { return nil }
+                let scale = min(18 / image.size.height, 24 / image.size.width)
+                image.size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+                return image
+            }
+        }
+        return stored?.copy() as? NSImage
     }
+
+    private static var stored: NSImage?
+    private static var loaded = false
 
     /// Lets the user pick an image and stores it. Returns false if they cancelled or it couldn't be read.
     @discardableResult
@@ -293,6 +329,7 @@ enum CustomIconStore {
         guard let png = rep.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try png.write(to: url, options: .atomic)
+        loaded = false   // read the new file on next use
     }
 }
 
@@ -363,12 +400,24 @@ enum AppIconRenderer {
 
     /// The app icon at any size. Drawn in a 1024-point space: a gradient squircle with three cascaded windows.
     static func image(_ style: AppIconStyle, size: CGFloat = 512) -> NSImage {
-        image(palette: palette(style), size: size)
+        cached("\(style.rawValue)@\(size)") { image(palette: palette(style), size: size) }
     }
 
     /// The app icon for these settings: the Lagoon icon when that appearance is on, else the chosen theme.
     static func image(for settings: CascadeSettings, size: CGFloat = 512) -> NSImage {
-        LagoonTheme.isActive(settings) ? image(palette: lagoonPalette, size: size) : image(settings.appIcon, size: size)
+        LagoonTheme.isActive(settings)
+            ? cached("lagoon@\(size)") { image(palette: lagoonPalette, size: size) }
+            : image(settings.appIcon, size: size)
+    }
+
+    /// Rendered icons, reused across Settings redraws (a handful of themes × sizes).
+    private static var cache: [String: NSImage] = [:]
+
+    private static func cached(_ key: String, _ make: () -> NSImage) -> NSImage {
+        if let image = cache[key] { return image }
+        let image = make()
+        cache[key] = image
+        return image
     }
 
     private static func image(palette colors: Palette, size: CGFloat) -> NSImage {

@@ -7,12 +7,12 @@ import CascadeCore
 /// Lagoon is built on Liquid Glass, so it needs both the macOS 26 SDK at build time (Xcode 26, Swift 6.2)
 /// and macOS 26 at run time. Anywhere else the option is hidden and everything stays classic.
 enum LagoonTheme {
-    static var isSupported: Bool {
+    static let isSupported: Bool = {
         #if compiler(>=6.2)
         if #available(macOS 26, *) { return true }
         #endif
         return false
-    }
+    }()
 
     /// Whether Lagoon is in effect for these settings on this Mac.
     static func isActive(_ settings: CascadeSettings) -> Bool {
@@ -38,8 +38,6 @@ enum LagoonTheme {
     static let accent = dynamic { LagoonTheme.color($0.accent) }
     static let ink = dynamic { LagoonTheme.color($0.ink) }
     static let text = dynamic { LagoonTheme.color($0.text) }
-    static let secondary = dynamic { LagoonTheme.color($0.secondary) }
-    static let glassFill = dynamic { NSColor(white: 1, alpha: CGFloat($0.glassOpacity)) }
     static let glassEdge = dynamic { NSColor(white: 1, alpha: CGFloat($0.edgeOpacity)) }
 
     /// One of the eight distinguishing colors, in the light or dark variant.
@@ -58,7 +56,6 @@ enum LagoonTheme {
 extension Color {
     static let lagoonGround = Color(nsColor: LagoonTheme.ground)
     static let lagoonAccent = Color(nsColor: LagoonTheme.accent)
-    static let lagoonInk = Color(nsColor: LagoonTheme.ink)
 }
 
 extension View {

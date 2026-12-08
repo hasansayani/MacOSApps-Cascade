@@ -1,26 +1,26 @@
 {
-  "version": "2.2.0",
+  "version": "3.0.0",
   "min_macos": "13",
-  "date": "2026-10-13",
+  "date": "2026-12-08",
   "machine": "Apple silicon, macOS 27",
   "code": {
     "CascadeCore": {
-      "files": 4,
-      "code": 468,
-      "comments": 112,
-      "blank": 65
+      "files": 5,
+      "code": 546,
+      "comments": 133,
+      "blank": 75
     },
     "Cascade": {
-      "files": 9,
-      "code": 2491,
-      "comments": 182,
-      "blank": 314
+      "files": 10,
+      "code": 2745,
+      "comments": 221,
+      "blank": 340
     },
     "CascadeSelfTest": {
       "files": 1,
-      "code": 254,
+      "code": 284,
       "comments": 10,
-      "blank": 23
+      "blank": 26
     }
   },
   "tests": {
@@ -77,5 +77,9 @@
       "median_ms": 1.8,
       "p95_ms": 5.6
     }
+  },
+  "measured": {
+    "version": "2.2.0",
+    "date": "2026-10-13"
   }
 }

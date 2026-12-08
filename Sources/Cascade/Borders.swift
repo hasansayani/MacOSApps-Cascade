@@ -69,6 +69,9 @@ final class BorderController {
     private var settings = CascadeSettings()
     private var running = false
     private var overlays: [CGDirectDisplayID: BorderOverlay] = [:]
+    /// Displays as of the last screen change. Refreshes run up to 60 times a second while dragging,
+    /// so they reuse this instead of asking AppKit each time.
+    private var displays: [Display] = []
     private var observers: [pid_t: AXObserver] = [:]
     private var tokens: [NSObjectProtocol] = []
     private var mouseMonitor: Any?
@@ -90,6 +93,9 @@ final class BorderController {
     private var hues: [String: Double] = [:]
     /// Lagoon appearance: app key → index into the Lagoon palette.
     private var lagoonColors: [String: Int] = [:]
+    /// Colors from the last refresh. Reused while the same apps are in the same front-to-back order
+    /// (and, for Lagoon, the same light/dark mode), which is nearly every refresh.
+    private var colorMemo: (order: [pid_t], dark: Bool, colors: [pid_t: NSColor])?
     /// Last computed app colors, for the Settings swatches.
     private(set) var currentColors: [(name: String, color: NSColor)] = []
     static let colorsDidChange = Notification.Name("CascadeBorderColorsChanged")
@@ -98,6 +104,7 @@ final class BorderController {
         let styleChanged = settings.borderStyle != self.settings.borderStyle
             || LagoonTheme.isActive(settings) != LagoonTheme.isActive(self.settings)
         self.settings = settings
+        colorMemo = nil
         if settings.bordersEnabled && Permissions.isTrusted { start() } else { stop() }
         if styleChanged {
             hues.removeAll()
@@ -172,6 +179,7 @@ final class BorderController {
     }
 
     private func reloadApps() {
+        colorMemo = nil   // a pid may now belong to a different app
         let apps = NSWorkspace.shared.runningApplications
         regularApps = Dictionary(apps.filter { $0.activationPolicy == .regular }.map { app in
             (app.processIdentifier, AppInfo(key: app.bundleIdentifier ?? "pid:\(app.processIdentifier)",
@@ -181,7 +189,7 @@ final class BorderController {
     }
 
     private func rebuildOverlays() {
-        let displays = Display.all()
+        displays = Display.all()
         for (id, overlay) in overlays where !displays.contains(where: { $0.id == id }) {
             overlay.close()
             overlays[id] = nil
@@ -285,7 +293,7 @@ final class BorderController {
 
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                     kCGNullWindowID) as? [[String: Any]] else { return }
-        let displays = Display.all()
+        let lagoon = LagoonTheme.isActive(settings)
         var windows: [WindowInfo] = []   // front to back
         for entry in list {
             guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pid != me, pid != dock,
@@ -299,25 +307,29 @@ final class BorderController {
             windows.append(WindowInfo(pid: pid, frame: frame, isTarget: isTarget))
         }
 
-        let colors = colorsForApps(in: windows, regular: regular)
+        let colors = colorsForApps(in: windows, regular: regular, lagoon: lagoon)
         let backToFront = Array(windows.reversed())
         for display in displays {
             guard let overlay = overlays[display.id] else { continue }
             let items = backToFront.filter { $0.frame.intersects(display.frame.insetBy(dx: -20, dy: -20)) }
                 .map { BorderOverlay.Item(frame: $0.frame, color: $0.isTarget ? colors[$0.pid] : nil) }
             overlay.update(items: items, style: settings.borderStyle, width: CGFloat(settings.borderWidth),
-                           lagoon: LagoonTheme.isActive(settings))
+                           lagoon: lagoon)
         }
     }
 
     /// pid → border color, distinct per app among the apps that currently have windows.
-    private func colorsForApps(in windows: [WindowInfo], regular: [pid_t: AppInfo]) -> [pid_t: NSColor] {
+    private func colorsForApps(in windows: [WindowInfo], regular: [pid_t: AppInfo], lagoon: Bool) -> [pid_t: NSColor] {
         // Front-most apps first: they get first pick of their icon colors.
         var order: [pid_t] = []
-        for w in windows where w.isTarget && !order.contains(w.pid) { order.append(w.pid) }
+        var seen = Set<pid_t>()
+        for w in windows where w.isTarget && seen.insert(w.pid).inserted { order.append(w.pid) }
 
+        let dark = lagoon && LagoonTheme.systemIsDark
+        if let memo = colorMemo, memo.order == order, memo.dark == dark { return memo.colors }
         var result: [pid_t: NSColor] = [:]
-        if LagoonTheme.isActive(settings) {
+        defer { colorMemo = (order, dark, result) }
+        if lagoon {
             // Lagoon: the palette color nearest each app's icon, distinct between apps.
             func key(_ pid: pid_t) -> String { regular[pid]?.key ?? "pid:\(pid)" }
             let candidates = order.map { pid -> (key: String, candidates: [Double]) in
@@ -326,7 +338,6 @@ final class BorderController {
                 return (k, iconColors[k]!.hues)
             }
             lagoonColors = Lagoon.assignColors(apps: candidates, previous: lagoonColors)
-            let dark = LagoonTheme.systemIsDark
             for pid in order { result[pid] = LagoonTheme.palette(lagoonColors[key(pid)] ?? 0, dark: dark) }
         } else if settings.borderStyle == .custom {
             let c = settings.borderCustomColor
@@ -382,6 +393,7 @@ extension BorderController {
         running = true
         reloadApps()
         let display = Display.all()[0]
+        displays = [display]
         let overlay = BorderOverlay()
         overlays[display.id] = overlay
         refresh()

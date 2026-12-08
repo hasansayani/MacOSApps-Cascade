@@ -2,7 +2,8 @@
 
 ```
 Sources/CascadeCore      layout and grouping logic: pure Swift, no AppKit
-Sources/Cascade          the menu bar app: Accessibility, hot keys, drag-to-snap, SwiftUI settings
+Sources/Cascade          the menu bar app: Accessibility, hot keys, drag-to-snap, window borders,
+                         icons, the Lagoon appearance, SwiftUI settings
 Sources/CascadeSelfTest  assertion checks for CascadeCore
 ```
 
@@ -33,6 +34,38 @@ macOS frameworks that need special access. Generated from the source by `scripts
    that was in front gets focus again.
 
 Snapping uses the same pipeline, but only re-lays the groups whose contents changed.
+
+## Window borders
+
+`BorderController` keeps one click-through overlay window per display and paints every app
+window's border in it, back to front, erasing behind each window so a border never shows over a
+window in front of it. It refreshes on Accessibility window events, app and Space changes, 60 times
+a second while something is dragged, and every 1.5 s as a safety net. Each app's color comes from
+its icon (`IconColors`, sampled once per app) and is kept distinct from other apps in use
+(`BorderPalette` in `CascadeCore`).
+
+Refreshes are kept cheap: the display list is cached until the screens change, and app colors are
+reused while the same apps stay in the same front-to-back order.
+
+## Appearance: Classic and Lagoon
+
+The **Design** setting (`CascadeSettings.appearance`) switches the whole app between the classic
+look and **Lagoon**, the Lagoon Glass design language. Lagoon is built on Liquid Glass, so it needs
+the macOS 26 SDK (Xcode 26) and macOS 26 at run time; `LagoonTheme.isSupported` checks both, and
+elsewhere the option is hidden and a saved choice falls back to Classic.
+
+- `CascadeCore/Lagoon.swift`: the design tokens (light and dark ground, glass, text, teal accent,
+  16 pt corners, eight vivid palette colors) and `Lagoon.assignColors`, which gives each app the
+  palette color nearest its icon, distinct between apps. Covered by the self-tests.
+- `Cascade/LagoonTheme.swift`: AppKit and SwiftUI colors that follow light and dark mode, the
+  `lagoonGlass` view modifier (`glassEffect`), and `LagoonTargetsView`, the snap overlay built
+  from `NSGlassEffectView` panels.
+- Each surface asks `LagoonTheme.isActive(settings)`: Settings (`SettingsView`), the snap overlay
+  (`SnapOverlay`), borders (`BorderController`), the menu bar icon (`MenuBarIcons`) and the app
+  icon (`AppIconRenderer`).
+
+Rendered menu bar and app icons are cached, since Settings redraws a dozen icon tiles whenever any
+setting changes.
 
 ## Notes
 

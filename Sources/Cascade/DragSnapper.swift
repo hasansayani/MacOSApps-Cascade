@@ -21,8 +21,6 @@ final class DragSnapper {
         self.settings = settings
     }
 
-    var isRunning: Bool { !monitors.isEmpty }
-
     func start() {
         guard monitors.isEmpty else { return }
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .flagsChanged]

@@ -26,8 +26,6 @@ struct LiveWindow {
     var planWindow: PlanWindow {
         PlanWindow(windowID: windowID, appKey: bundleID ?? "pid:\(pid)", bundleID: bundleID, zRank: zRank)
     }
-
-    var center: CGPoint? { frame.map { CGPoint(x: $0.midX, y: $0.midY) } }
 }
 
 enum WindowSource {
