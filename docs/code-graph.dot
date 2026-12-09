@@ -19,11 +19,12 @@ digraph Cascade {
     Cascade_DragSnapper [label=<<b>DragSnapper.swift</b><br/><font point-size="10" color="#555555">DragSnapper, SnapOverlay, OverlayView<br/>165 lines</font><br/><font point-size="9.5" color="#b35c00">▸ Accessibility API</font>>];
     Cascade_Engine [label=<<b>Engine.swift</b><br/><font point-size="10" color="#555555">Engine<br/>218 lines</font><br/><font point-size="9.5" color="#b35c00">▸ Accessibility API</font>>];
     Cascade_Icons [label=<<b>Icons.swift</b><br/><font point-size="10" color="#555555">MenuBarIcons, CustomIconStore, AppIconRenderer<br/>399 lines</font>>];
-    Cascade_LagoonTheme [label=<<b>LagoonTheme.swift</b><br/><font point-size="10" color="#555555">LagoonTheme, LagoonTargetsView<br/>101 lines</font><br/><font point-size="9.5" color="#b35c00">▸ SwiftUI</font>>];
-    Cascade_SettingsView [label=<<b>SettingsView.swift</b><br/><font point-size="10" color="#555555">SettingsView, PercentSlider, PointSlider<br/>597 lines</font><br/><font point-size="9.5" color="#b35c00">▸ SwiftUI · Login items</font>>];
+    Cascade_LagoonMenu [label=<<b>LagoonMenu.swift</b><br/><font point-size="10" color="#555555">LagoonMenuState, LagoonMenuActions, LagoonMenuPanel<br/>279 lines</font><br/><font point-size="9.5" color="#b35c00">▸ SwiftUI</font>>];
+    Cascade_LagoonTheme [label=<<b>LagoonTheme.swift</b><br/><font point-size="10" color="#555555">LagoonTheme, LagoonTargetsView<br/>113 lines</font><br/><font point-size="9.5" color="#b35c00">▸ SwiftUI</font>>];
+    Cascade_SettingsView [label=<<b>SettingsView.swift</b><br/><font point-size="10" color="#555555">SettingsView, PercentSlider, PointSlider<br/>770 lines</font><br/><font point-size="9.5" color="#b35c00">▸ SwiftUI · Login items</font>>];
     Cascade_Support [label=<<b>Support.swift</b><br/><font point-size="10" color="#555555">HotKeys, SettingsStore<br/>117 lines</font><br/><font point-size="9.5" color="#b35c00">▸ Carbon hot keys</font>>];
     Cascade_WindowSource [label=<<b>WindowSource.swift</b><br/><font point-size="10" color="#555555">LiveWindow, WindowSource, Scope<br/>92 lines</font><br/><font point-size="9.5" color="#b35c00">▸ Accessibility API</font>>];
-    Cascade_main [label=<<b>main.swift</b><br/><font point-size="10" color="#555555">AppDelegate<br/>404 lines</font><br/><font point-size="9.5" color="#b35c00">▸ SwiftUI · Login items</font>>];
+    Cascade_main [label=<<b>main.swift</b><br/><font point-size="10" color="#555555">AppDelegate<br/>465 lines</font><br/><font point-size="9.5" color="#b35c00">▸ SwiftUI · Login items</font>>];
   }
   subgraph cluster_CascadeSelfTest {
     label=<<b>CascadeSelfTest</b>  <font color="#666666">Self-tests</font>>;
@@ -46,6 +47,7 @@ digraph Cascade {
   Cascade_Engine -> Cascade_WindowSource;
   Cascade_Icons -> Cascade_LagoonTheme;
   Cascade_Icons -> Cascade_SettingsView;
+  Cascade_LagoonMenu -> Cascade_LagoonTheme;
   Cascade_SettingsView -> Cascade_Borders;
   Cascade_SettingsView -> Cascade_Icons;
   Cascade_SettingsView -> Cascade_LagoonTheme;
@@ -56,6 +58,8 @@ digraph Cascade {
   Cascade_main -> Cascade_DragSnapper;
   Cascade_main -> Cascade_Engine;
   Cascade_main -> Cascade_Icons;
+  Cascade_main -> Cascade_LagoonMenu;
+  Cascade_main -> Cascade_LagoonTheme;
   Cascade_main -> Cascade_SettingsView;
   Cascade_main -> Cascade_Support;
   Cascade_main -> Cascade_WindowSource;

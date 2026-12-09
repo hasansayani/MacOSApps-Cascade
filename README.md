@@ -44,8 +44,10 @@ panels and dialogs are left alone.
 A live preview at the top of Settings shows the resulting layout.
 
 - **Design** (macOS 26 Tahoe and later): *Classic*, or *Lagoon*, the Lagoon Glass design language.
-  Lagoon restyles everything at once: an aqua Settings window with a teal accent and Liquid Glass
-  preview, Liquid Glass panels for the snap overlay, window borders in eight vivid Lagoon colors
+  Lagoon restyles everything at once: a Settings window of Liquid Glass cards with teal switches,
+  segmented controls and buttons on an aqua background; a Liquid Glass menu bar menu with Lagoon
+  icons, shortcut hints and chips for snapping and group layouts; Liquid Glass panels for the snap
+  overlay, window borders in eight vivid Lagoon colors
   with a glass rim, Lagoon-colored menu bar icons and a Lagoon app icon. It follows light and dark
   mode. While it's on, the border style and icon color choices are hidden; Classic brings them back.
 - **Window size**: *Fill group* (windows fill their group and shrink as the stack grows), or a

@@ -1,7 +1,7 @@
 {
   "version": "3.0.0",
   "min_macos": "13",
-  "date": "2026-12-08",
+  "date": "2026-12-09",
   "machine": "Apple silicon, macOS 27",
   "code": {
     "CascadeCore": {
@@ -11,10 +11,10 @@
       "blank": 75
     },
     "Cascade": {
-      "files": 10,
-      "code": 2745,
-      "comments": 221,
-      "blank": 340
+      "files": 11,
+      "code": 3270,
+      "comments": 262,
+      "blank": 393
     },
     "CascadeSelfTest": {
       "files": 1,
@@ -77,5 +77,9 @@
       "median_ms": 1.1,
       "p95_ms": 5.5
     }
+  },
+  "measured": {
+    "version": "3.0.0",
+    "date": "2026-12-08"
   }
 }

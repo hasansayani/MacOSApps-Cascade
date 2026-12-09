@@ -14,6 +14,11 @@ struct SettingsView: View {
     /// Lagoon Glass appearance in effect (only possible on macOS 26 and later).
     private var lagoon: Bool { LagoonTheme.isActive(settings) }
 
+    /// "Automatic" (0), then 1…maxColumns.
+    private static let columnOptions: [(String, Int)] =
+        [("Automatic", 0)] + (1...CascadeSettings.maxColumns).map { (String($0), $0) }
+    private static let columnLagoonLabels: [String] = ["Auto"] + (1...CascadeSettings.maxColumns).map { String($0) }
+
     /// Groups available on the main display with the current grid.
     private var groupCount: Int {
         let width = NSScreen.main?.visibleFrame.width ?? 1440
@@ -22,36 +27,50 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        Form {
-            Section {
+        Group {
+            if lagoon {
+                // Lagoon: Liquid Glass cards on the aqua ground, with Lagoon controls (see LagoonSettingsStyle).
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        LagoonHeader(settings: settings)
+                        sections
+                    }
+                    .padding(20)
+                }
+                .modifier(LagoonSettingsStyle())
+                .background(Color.lagoonGround.ignoresSafeArea())
+            } else {
+                Form { sections }
+                    .formStyle(.grouped)
+            }
+        }
+        .environment(\.lagoon, lagoon)
+        .frame(width: 520)
+        .frame(minHeight: 560)
+    }
+
+    /// Every section, shared by both looks: `SettingsSection` is a Form section in Classic and a glass
+    /// card in Lagoon; `ChoicePicker` is a system picker in Classic and a Lagoon control in Lagoon.
+    @ViewBuilder private var sections: some View {
+        Group {
+            SettingsSection {
                 LayoutPreview(settings: settings, lagoon: lagoon)
                     .frame(height: 190)
                     .frame(maxWidth: .infinity)
-                    .padding(lagoon ? 8 : 0)
-                    .lagoonGlass(lagoon)
             }
 
             if LagoonTheme.isSupported {
-                Section {
-                    Picker("Design", selection: s.appearance) {
-                        Text("Classic").tag(CascadeCore.Appearance.classic)
-                        Text("Lagoon").tag(CascadeCore.Appearance.lagoon)
-                    }
-                    .pickerStyle(.segmented)
-                } footer: {
-                    Text(lagoon
-                         ? "Lagoon Glass styles this window, the snap overlay, window borders, and the menu bar and app icons. Switch back to Classic to choose their colors yourself."
-                         : "Lagoon restyles Cascade in the Lagoon Glass design: aqua glass, a teal accent and vivid colors.")
-                        .font(.caption).foregroundStyle(.secondary)
+                SettingsSection(title: lagoon ? "Design" : nil, footer: lagoon
+                    ? "Lagoon Glass styles this window, the menu bar menu, the snap overlay, window borders, and the menu bar and app icons. Switch back to Classic to choose their colors yourself."
+                    : "Lagoon restyles Cascade in the Lagoon Glass design: aqua glass, a teal accent and vivid colors.") {
+                    ChoicePicker("Design", selection: s.appearance, style: .segmented,
+                                 options: [("Classic", .classic), ("Lagoon", .lagoon)])
                 }
             }
 
-            Section("Window Size") {
-                Picker("Size", selection: s.sizeMode) {
-                    Text("Fill group").tag(SizeMode.auto)
-                    Text("Custom").tag(SizeMode.custom)
-                }
-                .pickerStyle(.segmented)
+            SettingsSection(title: "Window Size") {
+                ChoicePicker("Size", selection: s.sizeMode, style: .segmented,
+                             options: [("Fill group", .auto), ("Custom", .custom)])
                 if settings.sizeMode == .custom {
                     PercentSlider(title: "Width", value: s.widthPercent)
                     PercentSlider(title: "Height", value: s.heightPercent)
@@ -61,27 +80,19 @@ struct SettingsView: View {
                 }
             }
 
-            Section {
+            SettingsSection(title: "Visible Part of Windows Underneath",
+                            footer: "How much of each covered window stays visible. 30–40 pt shows the full title bar.") {
                 PointSlider(title: "Top (title bar)", value: s.revealTop)
                 PointSlider(title: "Left edge", value: s.revealLeft)
-            } header: {
-                Text("Visible Part of Windows Underneath")
-            } footer: {
-                Text("How much of each covered window stays visible. 30–40 pt shows the full title bar.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("Cascade Groups") {
-                Picker("Columns", selection: s.columns) {
-                    Text("Automatic").tag(0)
-                    ForEach(1...CascadeSettings.maxColumns, id: \.self) { Text("\($0)").tag($0) }
-                }
+            SettingsSection(title: "Cascade Groups") {
+                ChoicePicker("Columns", selection: s.columns, options: Self.columnOptions,
+                             lagoonLabels: Self.columnLagoonLabels)
                 Stepper("Rows: \(settings.rows)", value: s.rows, in: 1...CascadeSettings.maxRows)
                 PointSlider(title: "Gap", value: s.groupGap, range: 0...60)
-                Picker("Group by", selection: s.groupingMode) {
-                    Text("Application").tag(GroupingMode.application)
-                    Text("Manual").tag(GroupingMode.manual)
-                }
+                ChoicePicker("Group by", selection: s.groupingMode,
+                             options: [("Application", .application), ("Manual", .manual)])
                 if settings.groupingMode == .application {
                     Toggle("Let used groups take space from empty ones", isOn: s.collapseEmptyGroups)
                 } else {
@@ -89,59 +100,42 @@ struct SettingsView: View {
                 }
             }
 
-            Section("Displays") {
-                Picker("Cascade", selection: s.displayMode) {
-                    Text("Keep windows on their own display").tag(DisplayMode.eachDisplay)
-                    Text("Gather all windows onto the display under the pointer").tag(DisplayMode.pointerScreen)
-                }
-                .labelsHidden()
-                .pickerStyle(.radioGroup)
+            SettingsSection(title: "Displays") {
+                ChoicePicker("Cascade", selection: s.displayMode, style: .radio,
+                             options: [("Keep windows on their own display", .eachDisplay),
+                                       ("Gather all windows onto the display under the pointer", .pointerScreen)])
             }
-
-            Section {
+        }
+        Group {
+            SettingsSection(title: "Snapping",
+                            footer: "A snapped window stays in its group until it closes or you choose Reset Snapped Windows.") {
                 Toggle("Drag a window onto a group to snap it", isOn: s.dragToSnap)
                 if settings.dragToSnap {
-                    Picker("While holding", selection: s.snapModifier) {
-                        Text("⇧ Shift").tag(SnapModifier.shift)
-                        Text("⌃ Control").tag(SnapModifier.control)
-                        Text("⌥ Option").tag(SnapModifier.option)
-                        Text("⌘ Command").tag(SnapModifier.command)
-                    }
+                    ChoicePicker("While holding", selection: s.snapModifier,
+                                 options: [("⇧ Shift", .shift), ("⌃ Control", .control), ("⌥ Option", .option),
+                                           ("⌘ Command", .command)])
                 }
                 Toggle("⌃⌥1 – ⌃⌥9 snap the focused window to group 1–9", isOn: s.snapHotkeys)
-            } header: {
-                Text("Snapping")
-            } footer: {
-                Text("A snapped window stays in its group until it closes or you choose Reset Snapped Windows.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section {
+            SettingsSection(title: "Keyboard Shortcuts",
+                            footer: HotKeys.failed.isEmpty ? nil
+                                : "Unavailable (in use by another app): \(HotKeys.failed.joined(separator: ", "))",
+                            footerIsWarning: true) {
                 LabeledContent("Cascade visible windows") {
                     ShortcutRecorder(shortcut: s.cascadeVisibleShortcut)
                 }
                 LabeledContent("Cascade all windows") {
                     ShortcutRecorder(shortcut: s.cascadeAllShortcut)
                 }
-            } header: {
-                Text("Keyboard Shortcuts")
-            } footer: {
-                if !HotKeys.failed.isEmpty {
-                    Text("Unavailable (in use by another app): \(HotKeys.failed.joined(separator: ", "))")
-                        .font(.caption).foregroundStyle(.orange)
-                }
             }
 
-            Section {
+            SettingsSection(title: "Window Borders", footer: borderFooter) {
                 Toggle("Outline each app's windows in its own color", isOn: s.bordersEnabled)
                 if settings.bordersEnabled && !lagoon {
-                    Picker("Style", selection: s.borderStyle) {
-                        Text("Icon colors").tag(BorderStyle.natural)
-                        Text("Vibrant").tag(BorderStyle.vibrant)
-                        Text("High contrast").tag(BorderStyle.highContrast)
-                        Text("One color").tag(BorderStyle.custom)
-                    }
-                    .pickerStyle(.segmented)
+                    ChoicePicker("Style", selection: s.borderStyle, style: .segmented,
+                                 options: [("Icon colors", .natural), ("Vibrant", .vibrant),
+                                           ("High contrast", .highContrast), ("One color", .custom)])
                     if settings.borderStyle == .custom {
                         ColorPicker("Border color", selection: colorBinding($store.settings.borderCustomColor),
                                     supportsOpacity: false)
@@ -151,31 +145,22 @@ struct SettingsView: View {
                     PointSlider(title: "Thickness", value: s.borderWidth, range: CascadeSettings.borderWidthRange)
                     if let borders { BorderSwatches(borders: borders) }
                 }
-            } header: {
-                Text("Window Borders")
-            } footer: {
-                Text(borderFooter).font(.caption).foregroundStyle(.secondary)
             }
 
-            Section {
+            SettingsSection(title: "Appearance", footer: lagoon
+                ? "Lagoon sets the icon colors and the app icon. Finder keeps the original icon."
+                : "The app icon theme shows in About, Settings and alerts. Finder keeps the original icon.") {
                 MenuBarIconPicker(selection: s.menuBarIcon, customTemplate: s.customIconIsTemplate,
                                   color: settings.menuBarIconColor, theme: settings.appIcon,
-                                  customColor: settings.menuBarIconCustomColor, lagoon: lagoon)
+                                  customColor: settings.menuBarIconCustomColor)
                 if settings.menuBarIcon != .custom && !lagoon {
                     IconColorPicker(selection: s.menuBarIconColor, style: settings.menuBarIcon,
                                     theme: settings.appIcon, customColor: s.menuBarIconCustomColor)
                 }
                 if !lagoon { AppIconPicker(selection: s.appIcon) }
-            } header: {
-                Text("Appearance")
-            } footer: {
-                Text(lagoon
-                     ? "Lagoon sets the icon colors and the app icon. Finder keeps the original icon."
-                     : "The app icon theme shows in About, Settings and alerts. Finder keeps the original icon.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("General") {
+            SettingsSection(title: "General") {
                 Toggle("Launch at login", isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { enabled in setLaunchAtLogin(enabled) }
                 if let loginError {
@@ -189,12 +174,6 @@ struct SettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
-        .tint(lagoon ? Color.lagoonAccent : nil)
-        .scrollContentBackground(lagoon ? .hidden : .automatic)
-        .background(lagoon ? Color.lagoonGround : Color.clear)
-        .frame(width: 520)
-        .frame(minHeight: 560)
     }
 
     private var borderFooter: String {
@@ -276,13 +255,13 @@ private struct BorderSwatches: View {
 
 /// Grid of menu bar icon designs, macOS symbols, and a custom image.
 private struct MenuBarIconPicker: View {
+    /// Lagoon: the shapes are previewed in Lagoon colors.
+    @Environment(\.lagoon) private var lagoon
     @Binding var selection: MenuBarIconStyle
     @Binding var customTemplate: Bool
     var color: MenuBarIconColor = .monochrome
     var theme: AppIconStyle = .ocean
     var customColor = CascadeSettings().menuBarIconCustomColor
-    /// Preview the shapes in Lagoon colors.
-    var lagoon = false
     /// Bumped when a new custom image is chosen so tiles redraw.
     @State private var customRevision = 0
 
@@ -319,12 +298,12 @@ private struct MenuBarIconPicker: View {
         } label: {
             VStack(spacing: 4) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.05))
+                    RoundedRectangle(cornerRadius: 7).fill(lagoon ? Color.lagoonGlassFill : Color.primary.opacity(0.05))
                     icon(style)
                 }
                 .frame(height: 36)
                 .overlay(RoundedRectangle(cornerRadius: 7)
-                    .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 2 : 1))
+                    .strokeBorder(selected ? (lagoon ? Color.lagoonAccent : Color.accentColor) : Color.secondary.opacity(0.25), lineWidth: selected ? 2 : 1))
                 Text(MenuBarIcons.title(style))
                     .font(.caption2)
                     .foregroundStyle(selected ? .primary : .secondary)
@@ -353,6 +332,7 @@ private struct MenuBarIconPicker: View {
 
 /// Color schemes for the menu bar icon, previewed on light and dark menu bar strips, plus a custom color.
 private struct IconColorPicker: View {
+    @Environment(\.lagoon) private var lagoon
     @Binding var selection: MenuBarIconColor
     let style: MenuBarIconStyle
     let theme: AppIconStyle
@@ -393,7 +373,7 @@ private struct IconColorPicker: View {
                 .frame(height: 30)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 2 : 1))
+                    .strokeBorder(selected ? (lagoon ? Color.lagoonAccent : Color.accentColor) : Color.secondary.opacity(0.25), lineWidth: selected ? 2 : 1))
                 Text(MenuBarIcons.title(scheme))
                     .font(.caption2)
                     .foregroundStyle(selected ? .primary : .secondary)
@@ -408,6 +388,7 @@ private struct IconColorPicker: View {
 
 /// Row of app icon color themes.
 private struct AppIconPicker: View {
+    @Environment(\.lagoon) private var lagoon
     @Binding var selection: AppIconStyle
 
     var body: some View {
@@ -423,7 +404,7 @@ private struct AppIconPicker: View {
                                 .frame(width: 52, height: 52)
                                 .padding(3)
                                 .overlay(RoundedRectangle(cornerRadius: 14)
-                                    .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2))
+                                    .strokeBorder(selected ? (lagoon ? Color.lagoonAccent : Color.accentColor) : .clear, lineWidth: 2))
                             Text(AppIconRenderer.title(style))
                                 .font(.caption2)
                                 .foregroundStyle(selected ? .primary : .secondary)
@@ -595,6 +576,10 @@ struct ShortcutRecorder: NSViewRepresentable {
     func updateNSView(_ button: RecorderButton, context: Context) {
         button.onChange = { shortcut = $0 }
         if !button.isRecording { button.shortcut = shortcut }
+        // Lagoon: a teal-tinted button with ink text, like the other Lagoon buttons.
+        let lagoon = context.environment.lagoon
+        button.bezelColor = lagoon ? LagoonTheme.accentSoft : nil
+        button.contentTintColor = lagoon ? LagoonTheme.ink : nil
     }
 }
 
@@ -673,5 +658,228 @@ final class RecorderButton: NSButton {
     private func refresh() {
         title = isRecording ? "Type shortcut…" : (shortcut?.displayString ?? "Click to record")
         toolTip = "Click, then press a shortcut. Esc cancels, Delete clears."
+    }
+}
+
+// MARK: - Classic / Lagoon building blocks
+
+private struct LagoonKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Whether the Lagoon appearance is drawing this view (set by `SettingsView`).
+    var lagoon: Bool {
+        get { self[LagoonKey.self] }
+        set { self[LagoonKey.self] = newValue }
+    }
+}
+
+/// A Form section in Classic; a titled Liquid Glass card in Lagoon.
+private struct SettingsSection<Content: View>: View {
+    var title: String? = nil
+    var footer: String? = nil
+    var footerIsWarning = false
+    @ViewBuilder var content: Content
+    @Environment(\.lagoon) private var lagoon
+
+    var body: some View {
+        if lagoon {
+            VStack(alignment: .leading, spacing: 8) {
+                if let title {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(Color.lagoonInk)
+                        .padding(.horizontal, 6)
+                }
+                VStack(alignment: .leading, spacing: 14) { content }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .lagoonGlass(true)
+                if let footer { footerText(footer).padding(.horizontal, 6) }
+            }
+        } else {
+            Section {
+                content
+            } header: {
+                if let title { Text(title) }
+            } footer: {
+                if let footer { footerText(footer) }
+            }
+        }
+    }
+
+    private func footerText(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(footerIsWarning ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
+    }
+}
+
+/// One choice among a few values. Classic: the system picker (`.menu`, `.segmented` or `.radio`).
+/// Lagoon: a capsule segmented control, or a list of radio rows for long labels.
+private struct ChoicePicker<Value: Hashable>: View {
+    enum Style { case menu, segmented, radio }
+
+    let title: String
+    @Binding var selection: Value
+    var style: Style = .menu
+    let options: [(String, Value)]
+    /// Shorter labels for the Lagoon segmented control (e.g. "Auto" for "Automatic").
+    var lagoonLabels: [String]? = nil
+    @Environment(\.lagoon) private var lagoon
+
+    init(_ title: String, selection: Binding<Value>, style: Style = .menu, options: [(String, Value)],
+         lagoonLabels: [String]? = nil) {
+        self.title = title
+        self._selection = selection
+        self.style = style
+        self.options = options
+        self.lagoonLabels = lagoonLabels
+    }
+
+    var body: some View {
+        if lagoon {
+            if style == .radio { lagoonRadio } else { lagoonSegmented }
+        } else {
+            classic
+        }
+    }
+
+    @ViewBuilder private var classic: some View {
+        let picker = Picker(title, selection: $selection) {
+            ForEach(options.indices, id: \.self) { i in Text(options[i].0).tag(options[i].1) }
+        }
+        switch style {
+        case .menu: picker
+        case .segmented: picker.pickerStyle(.segmented)
+        case .radio: picker.labelsHidden().pickerStyle(.radioGroup)
+        }
+    }
+
+    private var lagoonSegmented: some View {
+        HStack(spacing: 12) {
+            Text(title)
+            Spacer(minLength: 0)
+            HStack(spacing: 2) {
+                ForEach(options.indices, id: \.self) { i in
+                    let on = options[i].1 == selection
+                    Button { selection = options[i].1 } label: {
+                        Text(lagoonLabels?[i] ?? options[i].0)
+                            .font(.callout.weight(on ? .semibold : .regular))
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 26)
+                            .foregroundColor(on ? Color.lagoonOnAccent : nil)
+                            .background(Capsule().fill(on ? Color.lagoonAccent : Color.clear))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(options[i].0)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .background(Capsule().fill(Color.lagoonTrack))
+            .fixedSize()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
+
+    private var lagoonRadio: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(options.indices, id: \.self) { i in
+                let on = options[i].1 == selection
+                Button { selection = options[i].1 } label: {
+                    HStack(spacing: 10) {
+                        ZStack {
+                            Circle().strokeBorder(on ? Color.lagoonAccent : Color.lagoonTrack, lineWidth: 2)
+                            if on { Circle().fill(Color.lagoonAccent).padding(4) }
+                        }
+                        .frame(width: 18, height: 18)
+                        Text(options[i].0)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
+}
+
+/// Lagoon controls for everything inside the glass cards: teal switches and capsule buttons, the
+/// teal accent for sliders, steppers and pickers, and Lagoon text colors.
+private struct LagoonSettingsStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .toggleStyle(LagoonSwitchStyle())
+            .buttonStyle(LagoonButtonStyle())
+            .tint(Color.lagoonAccent)
+            .foregroundStyle(Color.lagoonText)
+    }
+}
+
+/// A teal capsule switch on the right of its label; the whole row toggles it.
+private struct LagoonSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 12) {
+                configuration.label
+                Spacer(minLength: 0)
+                Capsule()
+                    .fill(configuration.isOn ? Color.lagoonAccent : Color.lagoonTrack)
+                    .frame(width: 40, height: 24)
+                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                        Circle()
+                            .fill(Color.white)
+                            .shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
+                            .padding(2)
+                    }
+                    .animation(.easeOut(duration: 0.15), value: configuration.isOn)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
+    }
+}
+
+/// A capsule button: glass-tinted, with a teal edge; dims while pressed.
+private struct LagoonButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Color.lagoonInk)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 28)
+            .background(Capsule().fill(Color.lagoonGlassFill))
+            .overlay(Capsule().strokeBorder(Color.lagoonAccent.opacity(0.6), lineWidth: 1))
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(Capsule())
+    }
+}
+
+/// Top of the Lagoon Settings window: the Lagoon app icon, name and version.
+private struct LagoonHeader: View {
+    let settings: CascadeSettings
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(nsImage: AppIconRenderer.image(for: settings, size: 128))
+                .resizable()
+                .frame(width: 52, height: 52)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Cascade").font(.title2.weight(.bold))
+                Text("Lagoon Glass · version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6)
     }
 }

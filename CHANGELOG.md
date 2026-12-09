@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Improved
+- **Lagoon everywhere**: with the Lagoon appearance, every part of Settings follows the design
+  language: Liquid Glass cards with titles, teal switches, capsule segmented controls and radio
+  lists, capsule buttons, Lagoon text colors, teal tile selection, and an aqua window under a
+  transparent title bar.
+- **Lagoon menu**: the menu bar menu opens as a Liquid Glass panel with Lagoon icons, shortcut
+  hints, and chips for snapping the focused window and choosing group layouts. It closes like a
+  menu (after a choice, on Esc, or on a click elsewhere), supports ⌘, and ⌘Q, and never takes
+  focus from the window you were working in. Classic keeps the native menu.
+
 ## 3.0.0
 
 ### New

@@ -12,6 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var dragSnapper = DragSnapper(engine: engine) { [store] in store.settings }
     let borders = BorderController()
     private var statusItem: NSStatusItem!
+    /// The native menu (Classic); with Lagoon, the status item opens `lagoonMenu` instead.
+    private let nativeMenu = NSMenu()
+    private let lagoonMenu = LagoonMenuPanel()
     private var settingsWindow: NSWindow?
     private var cancellables: Set<AnyCancellable> = []
 
@@ -30,9 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = MenuBarIcons.image(for: settings)
         statusItem.button?.setAccessibilityLabel("Cascade")
-        let menu = NSMenu()
-        menu.delegate = self
-        statusItem.menu = menu
+        nativeMenu.delegate = self
+        configureStatusItem()
 
         // Re-apply hotkeys and snapping whenever settings change.
         store.$settings
@@ -74,6 +76,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         borders.apply(settings)
         statusItem.button?.toolTip = "Cascade windows" + (settings.cascadeVisibleShortcut.map { " (\($0.displayString))" } ?? "")
         applyIcons()
+        configureStatusItem()
+        styleSettingsWindow()
+    }
+
+    /// Classic: the native menu. Lagoon: clicking the status item opens the Lagoon glass menu.
+    private func configureStatusItem() {
+        guard let button = statusItem.button else { return }
+        if LagoonTheme.isActive(settings) {
+            statusItem.menu = nil
+            button.target = self
+            button.action = #selector(statusItemClicked)
+            button.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        } else {
+            lagoonMenu.close()
+            statusItem.menu = nativeMenu
+        }
+    }
+
+    @objc private func statusItemClicked() {
+        guard let button = statusItem.button else { return }
+        lagoonMenu.toggle(below: button, state: lagoonMenuState(), actions: lagoonMenuActions())
+    }
+
+    private func lagoonMenuState() -> LagoonMenuState {
+        LagoonMenuState(trusted: Permissions.isTrusted,
+                        visibleShortcut: settings.cascadeVisibleShortcut?.displayString,
+                        allShortcut: settings.cascadeAllShortcut?.displayString,
+                        groupCount: min(currentGroupCount(), 9),
+                        snapHotkeys: settings.snapHotkeys,
+                        columns: settings.columns,
+                        rows: settings.rows,
+                        grouping: settings.groupingMode,
+                        borders: settings.bordersEnabled,
+                        launchAtLogin: SMAppService.mainApp.status == .enabled)
+    }
+
+    /// The same actions as the native menu items.
+    private func lagoonMenuActions() -> LagoonMenuActions {
+        LagoonMenuActions(
+            grantAccess: { [weak self] in self?.grantAccess() },
+            cascadeVisible: { [weak self] in self?.cascade(.visible) },
+            cascadeAll: { [weak self] in self?.cascade(.all) },
+            snap: { [weak self] group in self?.snapFocused(to: group) },
+            resetSnaps: { [weak self] in self?.resetSnaps() },
+            setLayout: { [weak self] columns, rows in
+                self?.store.settings.columns = columns
+                self?.store.settings.rows = rows
+            },
+            setGrouping: { [weak self] mode in self?.store.settings.groupingMode = mode },
+            toggleBorders: { [weak self] in self?.toggleBorders() },
+            toggleLogin: { [weak self] in self?.toggleLogin() },
+            openSettings: { [weak self] in self?.openSettings() },
+            about: { [weak self] in self?.showAbout() },
+            quit: { NSApp.terminate(nil) })
+    }
+
+    /// Lagoon: the aqua ground runs under a transparent title bar. Classic: the standard window.
+    private func styleSettingsWindow() {
+        guard let window = settingsWindow else { return }
+        let lagoon = LagoonTheme.isActive(settings)
+        window.titlebarAppearsTransparent = lagoon
+        window.backgroundColor = lagoon ? LagoonTheme.ground : .windowBackgroundColor
+        if lagoon {
+            window.styleMask.insert(.fullSizeContentView)
+        } else {
+            window.styleMask.remove(.fullSizeContentView)
+        }
     }
 
     private func applyIcons() {
@@ -196,6 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.center()
             window.setFrameAutosaveName("CascadeSettings")
             settingsWindow = window
+            styleSettingsWindow()
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)

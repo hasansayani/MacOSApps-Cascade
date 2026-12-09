@@ -38,7 +38,15 @@ enum LagoonTheme {
     static let accent = dynamic { LagoonTheme.color($0.accent) }
     static let ink = dynamic { LagoonTheme.color($0.ink) }
     static let text = dynamic { LagoonTheme.color($0.text) }
+    static let onAccent = dynamic { LagoonTheme.color($0.onAccent) }
+    static let glassFill = dynamic { NSColor(white: 1, alpha: CGFloat($0.glassOpacity)) }
     static let glassEdge = dynamic { NSColor(white: 1, alpha: CGFloat($0.edgeOpacity)) }
+    /// Unselected track of switches and segmented controls: text color at 10% (white at 14% in dark mode).
+    static let track = dynamic { mode in
+        mode.ground == Lagoon.dark.ground ? NSColor(white: 1, alpha: 0.14) : LagoonTheme.color(mode.text, alpha: 0.10)
+    }
+    /// The accent at 35%, for tinted buttons and row highlights.
+    static let accentSoft = dynamic { LagoonTheme.color($0.accent, alpha: 0.35) }
 
     /// One of the eight distinguishing colors, in the light or dark variant.
     static func palette(_ index: Int, dark: Bool) -> NSColor {
@@ -56,6 +64,12 @@ enum LagoonTheme {
 extension Color {
     static let lagoonGround = Color(nsColor: LagoonTheme.ground)
     static let lagoonAccent = Color(nsColor: LagoonTheme.accent)
+    static let lagoonAccentSoft = Color(nsColor: LagoonTheme.accentSoft)
+    static let lagoonOnAccent = Color(nsColor: LagoonTheme.onAccent)
+    static let lagoonInk = Color(nsColor: LagoonTheme.ink)
+    static let lagoonText = Color(nsColor: LagoonTheme.text)
+    static let lagoonTrack = Color(nsColor: LagoonTheme.track)
+    static let lagoonGlassFill = Color(nsColor: LagoonTheme.glassFill)
 }
 
 extension View {

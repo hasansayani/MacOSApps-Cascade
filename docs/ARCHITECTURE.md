@@ -60,7 +60,14 @@ elsewhere the option is hidden and a saved choice falls back to Classic.
 - `Cascade/LagoonTheme.swift`: AppKit and SwiftUI colors that follow light and dark mode, the
   `lagoonGlass` view modifier (`glassEffect`), and `LagoonTargetsView`, the snap overlay built
   from `NSGlassEffectView` panels.
-- Each surface asks `LagoonTheme.isActive(settings)`: Settings (`SettingsView`), the snap overlay
+- `Cascade/LagoonMenu.swift`: the menu bar menu in Lagoon. A system menu can't be restyled, so the
+  status item opens a non-activating `NSPanel` with the same actions as the native menu (focus stays
+  with the user's window, so snapping still targets it).
+- `Cascade/SettingsView.swift`: `SettingsSection` (a Form section in Classic, a glass card in Lagoon),
+  `ChoicePicker` (system picker or Lagoon segmented/radio control) and `LagoonSettingsStyle` (switch
+  and button styles, accent and text colors) let one list of sections serve both looks.
+- Each surface asks `LagoonTheme.isActive(settings)`: Settings (`SettingsView`), the menu bar menu
+  (`AppDelegate.configureStatusItem`), the snap overlay
   (`SnapOverlay`), borders (`BorderController`), the menu bar icon (`MenuBarIcons`) and the app
   icon (`AppIconRenderer`).
 
