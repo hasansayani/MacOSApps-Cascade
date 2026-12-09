@@ -24,23 +24,23 @@
     }
   },
   "tests": {
-    "suites": 16,
-    "checks_passed": 119,
-    "checks_total": 119
+    "suites": 19,
+    "checks_passed": 134,
+    "checks_total": 134
   },
   "coverage": {
     "core_lines_pct": 98.7,
-    "core_functions_pct": 96.3,
-    "core_regions_pct": 94.1
+    "core_functions_pct": 95.8,
+    "core_regions_pct": 93.0
   },
   "size": {
-    "app_bytes": 1766830,
-    "binary_bytes": 1381504,
+    "app_bytes": 1893280,
+    "binary_bytes": 1507600,
     "slices": {
-      "x86_64": 685872,
-      "arm64": 676992
+      "x86_64": 746800,
+      "arm64": 737552
     },
-    "zip_bytes": 894123
+    "zip_bytes": 940489
   },
   "security": {
     "accessibility": true,
@@ -67,19 +67,15 @@
     ]
   },
   "runtime": {
-    "idle_cpu_pct": 1.55,
-    "idle_memory_mb": 44.2,
-    "threads": 3,
+    "idle_cpu_pct": 1.6,
+    "idle_memory_mb": 40.5,
+    "threads": 6,
     "scan": {
       "runs": 25,
-      "windows": 4,
-      "apps": 3,
-      "median_ms": 1.8,
-      "p95_ms": 5.6
+      "windows": 5,
+      "apps": 5,
+      "median_ms": 1.1,
+      "p95_ms": 5.5
     }
-  },
-  "measured": {
-    "version": "2.2.0",
-    "date": "2026-10-13"
   }
 }
